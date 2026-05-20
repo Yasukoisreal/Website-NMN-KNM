@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart Server Monitor - Deep Dive Architecture</title>
+    <style>
+      :root {
+        --bg-color: #f4f7f6;
+        --text-color: #333;
+        --primary-dark: #1a1a2e;
+        --primary-light: #16213e;
+        --accent-color: #e94560;
+        --accent-hover: #d2304d;
+        --card-bg: #ffffff;
+        --border-color: #e1e4e8;
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        background-color: var(--bg-color);
+        color: var(--text-color);
+        line-height: 1.7;
+        font-size: 16px;
+      }
+
+      header {
+        background-color: var(--primary-dark);
+        color: #fff;
+        position: fixed;
+        top: 0;
+        width: 100%;
+        z-index: 1000;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      }
+
+      .navbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 15px 50px;
+        max-width: 1400px;
+        margin: auto;
+      }
+
+      .logo {
+        font-size: 26px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        color: #fff;
+      }
+
+      .logo span {
+        color: var(--accent-color);
+      }
+
+      .menu {
+        display: flex;
+        list-style: none;
+        gap: 25px;
+      }
+
+      .menu a {
+        color: #ccc;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 15px;
+        text-transform: uppercase;
+        transition: color 0.3s;
+      }
+
+      .menu a:hover {
+        color: var(--accent-color);
+      }
+
+      main {
+        padding-top: 80px;
+      }
+
+      section {
+        padding: 80px 20px;
+        max-width: 1300px;
+        margin: auto;
+        border-bottom: 1px solid var(--border-color);
+      }
+
+      section:nth-child(even) {
+        background-color: #fff;
+        box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.02);
+      }
+
+      .section-header {
+        text-align: center;
+        margin-bottom: 50px;
+      }
+
+      .section-header h2 {
+        font-size: 36px;
+        color: var(--primary-dark);
+        margin-bottom: 15px;
+        text-transform: uppercase;
+        font-weight: 800;
+      }
+
+      .section-header p {
+        font-size: 18px;
+        color: #666;
+        max-width: 800px;
+        margin: auto;
+      }
+
+      .flex-layout {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 40px;
+        align-items: flex-start;
+      }
+
+      .text-col {
+        flex: 1;
+        min-width: 350px;
+      }
+
+      .img-col {
+        flex: 1;
+        min-width: 350px;
+        position: sticky;
+        top: 100px;
+      }
+
+      .img-col img {
+        width: 100%;
+        border-radius: 12px;
+        box-shadow: 0 15px 30px rgba(0, 0, 0, 0.15);
+        border: 1px solid #ddd;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 25px;
+        margin-top: 30px;
+      }
+
+      .tech-card {
+        background: var(--card-bg);
+        padding: 30px;
+        border-radius: 12px;
+        border-top: 5px solid var(--primary-light);
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+        transition: transform 0.3s;
+      }
+
+      .tech-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+      }
+
+      .tech-card.accent {
+        border-top-color: var(--accent-color);
+      }
+
+      .tech-card h3 {
+        font-size: 20px;
+        color: var(--primary-dark);
+        margin-bottom: 15px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .tech-card h3::before {
+        content: "■";
+        color: var(--accent-color);
+        font-size: 14px;
+      }
+
+      .highlight {
+        background-color: rgba(233, 69, 96, 0.1);
+        color: var(--accent-color);
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-family: monospace;
+        font-weight: bold;
+      }
+
+      .back-to-top {
+        position: fixed;
+        bottom: 40px;
+        right: 40px;
+        width: 55px;
+        height: 55px;
+        background-color: rgba(26, 26, 46, 0.85);
+        color: #fff;
+        border-radius: 50%;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        text-decoration: none;
+        font-size: 28px;
+        z-index: 9999;
+        backdrop-filter: blur(8px);
+        transition: all 0.3s;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        animation: float 3s ease-in-out infinite;
+      }
+
+      .back-to-top:hover {
+        background-color: var(--accent-color);
+        transform: scale(1.1);
+      }
+
+      @keyframes float {
+        0% {
+          transform: translateY(0px);
+        }
+        50% {
+          transform: translateY(-15px);
+        }
+        100% {
+          transform: translateY(0px);
+        }
+      }
+
+      footer {
+        background-color: var(--primary-dark);
+        color: #fff;
+        text-align: center;
+        padding: 40px 20px;
+        margin-top: 60px;
+      }
+
+      footer p {
+        opacity: 0.8;
+        font-size: 15px;
+      }
+    </style>
+  </head>
+  <body id="top">
+    <header>
+      <nav class="navbar">
+        <div class="logo">Smart<span>Monitor</span></div>
+        <ul class="menu">
+          <li><a href="#tong-quan">Tổng Quan</a></li>
+          <li><a href="#cong-nghe">Công Nghệ & Core</a></li>
+          <li><a href="#dashboard">Phân Tích Dashboard</a></li>
+          <li><a href="#tien-trinh">Quản Lý Tiến Trình</a></li>
+          <li><a href="#toi-uu">Tối Ưu & Cảnh Báo</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <main>
+      <section id="tong-quan">
+        <div class="section-header">
+          <h2>Giới Thiệu Đồ Án Smart Server Monitor</h2>
+          <p>
+            Một giải pháp toàn diện giúp theo dõi, phân tích và chuẩn đoán sức
+            khỏe hệ thống theo thời gian thực, phục vụ cho việc quản trị tài
+            nguyên máy tính hiệu quả.
+          </p>
+        </div>
+        <div class="grid-3">
+          <div class="tech-card">
+            <h3>Mục tiêu cốt lõi</h3>
+            <p>
+              Phát triển một hệ thống giám sát không "chiếm dụng" tài nguyên
+              (Low-overhead monitoring). Ứng dụng phải tự thân tiêu thụ cực ít
+              RAM và CPU để đảm bảo tính khách quan khi đo lường hệ thống mẹ.
+            </p>
+          </div>
+          <div class="tech-card">
+            <h3>Giao diện UI/UX</h3>
+            <p>
+              Áp dụng thiết kế <strong>Dark Mode</strong> giúp giảm mỏi mắt cho
+              quản trị viên khi phải theo dõi màn hình trong thời gian dài. Biểu
+              đồ được vẽ mượt mà dựa trên cơ chế buffer (bộ đệm) chống giật
+              khung hình.
+            </p>
+          </div>
+          <div class="tech-card">
+            <h3>Tính ứng dụng</h3>
+            <p>
+              Phát hiện sớm các nút thắt cổ chai (Bottleneck), theo dõi rò rỉ bộ
+              nhớ (Memory Leak) ở các phần mềm, và cung cấp cái nhìn sâu sắc vào
+              các tiến trình chạy ngầm (Background Services).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="cong-nghe">
+        <div class="section-header">
+          <h2>Kiến Trúc & Nguyên Lý Hoạt Động</h2>
+          <p>
+            Khám phá phần lõi (Core Engine) của phần mềm: Cách thu thập và xử lý
+            hàng nghìn luồng dữ liệu phần cứng mỗi giây.
+          </p>
+        </div>
+        <div class="flex-layout">
+          <div class="text-col">
+            <div class="tech-card accent">
+              <h3>Giao tiếp với Hệ điều hành (OS API)</h3>
+              <p>
+                Ứng dụng sử dụng
+                <strong>Windows Management Instrumentation (WMI)</strong> và thư
+                viện <strong>Performance Counters</strong> của hệ điều hành để
+                truy xuất dữ liệu cấp thấp (Low-level data). Điều này giúp đọc
+                chính xác trạng thái từ Kernel (nhân hệ điều hành) thay vì chỉ
+                ước lượng.
+              </p>
+            </div>
+            <div class="tech-card accent">
+              <h3>Thu thập dữ liệu Bất đồng bộ (Asynchronous)</h3>
+              <p>
+                Nguyên lý hoạt động dựa trên cơ chế đa luồng (Multi-threading).
+                Cứ mỗi <span class="highlight">1000ms (1 giây)</span>, một
+                <i>Background Worker</i> sẽ gửi tín hiệu lấy mẫu (Sampling) đến
+                CPU/RAM/Disk, sau đó tính toán và gửi dữ liệu về luồng giao diện
+                chính (UI Thread) để vẽ biểu đồ, tránh hiện tượng phần mềm bị
+                "Not Responding".
+              </p>
+            </div>
+            <div class="tech-card accent">
+              <h3>Cơ chế tính toán CPU</h3>
+              <p>
+                CPU không báo cáo trực tiếp % nó đang dùng. Ứng dụng phải lấy
+                tổng thời gian rảnh (Idle Time) chia cho tổng thời gian của hệ
+                thống (Total Time) trong khoảng thời gian lấy mẫu để tính toán
+                ra tỉ lệ <strong>Active %</strong> với độ chính xác cao nhất.
+              </p>
+            </div>
+          </div>
+          <div class="img-col">
+            <img src="pics/kientruc.jpg" alt="Kiến trúc hệ thống" />
+            <div
+              style="
+                margin-top: 15px;
+                padding: 15px;
+                background: #fff;
+                border-radius: 8px;
+              "
+            >
+              <strong>Bóc tách phần cứng:</strong> Ứng dụng đọc trực tiếp tập
+              lệnh kiến trúc vi xử lý, số luồng (Logical Cores) và sơ đồ bộ nhớ
+              vật lý của Server.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="dashboard">
+        <div class="section-header">
+          <h2>Phân Tích Dashboard & Tài Nguyên</h2>
+          <p>
+            Khả năng trực quan hóa dữ liệu khổng lồ thành các biểu đồ theo thời
+            gian thực dễ hiểu.
+          </p>
+        </div>
+        <div class="flex-layout">
+          <div class="img-col">
+            <img src="pics/dashboard.jpg" alt="Giao diện Dashboard" />
+          </div>
+          <div class="text-col">
+            <div
+              class="grid-3"
+              style="grid-template-columns: 1fr; margin-top: 0"
+            >
+              <div class="tech-card">
+                <h3>1. Xử lý biểu đồ CPU & RAM</h3>
+                <p>
+                  Sử dụng cơ chế hàng đợi (Queue) giới hạn khoảng 200 điểm dữ
+                  liệu. Khi dữ liệu mới tràn vào, dữ liệu cũ nhất sẽ bị đẩy ra
+                  (FIFO), tạo ra hiệu ứng biểu đồ chạy liên tục sang trái phản
+                  ánh ngay lập tức các "Spike" (đỉnh gai) khi máy tính tải nặng.
+                </p>
+              </div>
+              <div class="tech-card">
+                <h3>2. Quản trị Bộ nhớ RAM</h3>
+                <p>
+                  Thể hiện rõ mức Paged Pool và Non-Paged Pool. Nếu thanh màu
+                  vàng của RAM tăng cao liên tục mà không có dấu hiệu giảm dù đã
+                  đóng ứng dụng, đó là dấu hiệu của hiện tượng
+                  <strong>Memory Leak</strong> (Rò rỉ bộ nhớ).
+                </p>
+              </div>
+              <div class="tech-card">
+                <h3>3. Nút thắt Disk I/O & Network</h3>
+                <p>
+                  Đo lường băng thông mạng (Mbps) và tốc độ đọc/ghi đĩa cứng
+                  (MB/s). Trong hệ thống Server, Disk I/O thường là nguyên nhân
+                  chính gây nghẽn cổ chai. Việc giám sát chỉ số này giúp quyết
+                  định khi nào cần nâng cấp từ HDD sang SSD NVMe hoặc tối ưu lại
+                  truy vấn Database.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tien-trinh">
+        <div class="section-header">
+          <h2>Quản Lý Tiến Trình (Process Management)</h2>
+          <p>
+            Kiểm soát ở cấp độ vi mô: Xác định chính xác ứng dụng nào đang chiếm
+            đoạt tài nguyên của hệ thống.
+          </p>
+        </div>
+        <div class="flex-layout">
+          <div class="text-col">
+            <div class="tech-card accent">
+              <h3>Định danh bằng PID (Process ID)</h3>
+              <p>
+                Mỗi phần mềm khởi chạy được OS cấp 1 mã số duy nhất là PID. Việc
+                phân loại theo PID giúp tách biệt rõ ràng các tab trình duyệt
+                (ví dụ nhiều tab Brave/Chrome) hoặc các dịch vụ hệ thống giống
+                tên nhau (svchost.exe).
+              </p>
+            </div>
+            <div class="tech-card accent">
+              <h3>Giải mã mức tiêu thụ RAM/CPU</h3>
+              <p>
+                Ứng dụng không chỉ đo lượng RAM phần mềm "xin" từ OS (Private
+                Working Set) mà còn đo phần trăm chu kỳ CPU mà tiến trình đó
+                chiếm giữ. Cho phép người dùng sắp xếp (Sort) để tìm ra
+                <strong>"Thủ phạm"</strong> làm chậm máy.
+              </p>
+            </div>
+            <div class="tech-card accent">
+              <h3>Tiêu diệt tiến trình (Kill Process)</h3>
+              <p>
+                Tương tác sâu vào quyền quản trị (Admin Rights) để gửi tín hiệu
+                <span class="highlight">SIGTERM / SIGKILL</span> ép buộc hệ điều
+                hành thu hồi lại toàn bộ vùng nhớ và tắt ngay lập tức các ứng
+                dụng bị treo (Not Responding).
+              </p>
+            </div>
+          </div>
+          <div class="img-col">
+            <img src="pics/process.jpg" alt="Quản lý tiến trình" />
+          </div>
+        </div>
+      </section>
+
+      <section id="toi-uu">
+        <div class="section-header">
+          <h2>Tối Ưu Máy Tính & Hệ Thống Cảnh Báo</h2>
+          <p>
+            Biến dữ liệu giám sát thành hành động thực tế để duy trì sự ổn định
+            của hệ thống 24/7.
+          </p>
+        </div>
+        <div class="flex-layout">
+          <div class="img-col">
+            <img src="pics/canhbao.jpg" alt="Cài đặt hệ thống cảnh báo" />
+          </div>
+          <div class="text-col">
+            <div
+              class="grid-3"
+              style="grid-template-columns: 1fr; margin-top: 0"
+            >
+              <div class="tech-card">
+                <h3>Thiết lập Ngưỡng Cảnh báo (Threshold)</h3>
+                <p>
+                  Người dùng có thể cài đặt mức % an toàn (VD: Cảnh báo khi CPU
+                  > 85% hoặc RAM > 85%). Thuật toán sẽ liên tục kiểm tra, nếu
+                  duy trì mức cao vượt quá 5 giây (tránh báo động giả do spike),
+                  hệ thống sẽ nổ chuông cảnh báo vào log file.
+                </p>
+              </div>
+              <div class="tech-card">
+                <h3>Chiến lược tối ưu từ dữ liệu</h3>
+                <p>
+                  <strong>- Dọn dẹp RAM:</strong> Phát hiện các tiến trình rác
+                  (Zombie Process) không hoạt động nhưng vẫn ngốn RAM để tiêu
+                  diệt.<br />
+                  <strong>- Phân bổ CPU:</strong> Dựa vào biểu đồ tiến trình để
+                  quyết định tắt bớt các ứng dụng khởi động cùng Windows không
+                  cần thiết.
+                </p>
+              </div>
+              <div class="tech-card">
+                <h3>Automation & Tự khởi động</h3>
+                <p>
+                  Tích hợp khóa Registry để chạy ngầm cùng Windows (Startup).
+                  Phần mềm đóng vai trò như một "Người gác đền", âm thầm ghi lại
+                  nhật ký hiệu năng (Performance Logs) giúp kỹ sư phân tích sau
+                  khi có sự cố Crash hệ thống (BSOD).
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        <strong>Smart Server Monitor</strong> - Đồ án Nhập Môn Ngành (Khoa Học
+        Máy Tính / CNTT)
+      </p>
+      <p style="margin-top: 10px">
+        Phát triển trên nền tảng kiến trúc hệ thống hiện đại, tối ưu hóa I/O, và
+        phân tích sâu tài nguyên OS.
+      </p>
+    </footer>
+
+    <a href="#top" class="back-to-top" title="Lên đầu trang">&#8679;</a>
+  </body>
+</html>
